@@ -6,7 +6,7 @@ from src.load.gold import gold_load_pipeline
 
 with DAG(
     dag_id="weather_data_pipeline",
-    start_date=datetime.now(),
+    start_date=datetime(2026, 9, 17),
     schedule="@daily",
     catchup=False,
 ) as dag:
