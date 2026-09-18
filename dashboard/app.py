@@ -98,15 +98,16 @@ def get_max_precipitation_per_city() -> pd.DataFrame:
         result = (
             session.query(
                 City.name.label("city"),
+                WeatherForecast.date,
                 WeatherForecast.precipitation_sum.label("max_precipitation"),
             )
             .join(WeatherForecast)
-            .group_by(City.name, WeatherForecast.precipitation_sum)
+            .group_by(City.name, WeatherForecast.date, WeatherForecast.precipitation_sum)
             .order_by(WeatherForecast.precipitation_sum.desc())
             .all()
         )
 
-    df = pd.DataFrame(result, columns=["city", "max_precipitation"])
+    df = pd.DataFrame(result, columns=["city", "date", "max_precipitation"])
     return df
 
 def get_average_risk_per_city() -> pd.DataFrame:
@@ -329,9 +330,10 @@ st.markdown("---")
 st.subheader("Analyse des prévisions météorologiques et des risques par ville")
 temperature_per_city = st.columns(1)
 with temperature_per_city[0]:
-    date_filter = st.date_input("Date", datetime.date.today(), key="date_filter", width=120)    
     st.markdown("### Température maximale par ville")
     max_temp_df = get_max_temperature_per_city()
+    
+    date_filter = st.date_input("Date", datetime.date.today(), key="date_filter", width=120)
     
     max_temp_df = max_temp_df[max_temp_df["date"] == date_filter]
     
@@ -352,6 +354,11 @@ precipitation_per_city = st.columns(1)
 with precipitation_per_city[0]:
     st.markdown("### Précipitation maximale par ville")
     max_precip_df = get_max_precipitation_per_city()
+    
+    date_filter = st.date_input("Date", datetime.date.today(), key="precip_date_filter", width=120)
+    
+    max_precip_df = max_precip_df[max_precip_df["date"] == date_filter]
+    
     fig_max_precip = px.bar(
         max_precip_df,
         x="city",
@@ -367,10 +374,11 @@ st.markdown("---")
 average_risk_per_city = st.columns(1)
 
 with average_risk_per_city[0]:
-    date_filter = st.date_input("Date", datetime.date.today(), key="avg_date_filter", width=120)
     
     st.markdown("### Risque moyen par ville")
     average_risk_df = get_average_risk_per_city()
+    
+    date_filter = st.date_input("Date", datetime.date.today(), key="avg_date_filter", width=120)
     
     average_risk_df = average_risk_df[average_risk_df["date"] == date_filter]
     
