@@ -178,7 +178,8 @@ services:
       - ./dags:/opt/airflow/dags
       - ./src:/opt/project/src
       - ./data:/opt/project/data
-      - ./logs:/opt/airflow/logs
+      - ./logs/airflow:/opt/airflow/logs
+      - ./logs/application:/opt/project/logs
       - ./plugins:/opt/airflow/plugins
       - ./config:/opt/airflow/config
 
