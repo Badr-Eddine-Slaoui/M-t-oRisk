@@ -2,6 +2,9 @@ import pandas as pd
 from pathlib import Path
 from datetime import datetime
 from src.extractions.cities import extract_cities_from_csv
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 current_date = datetime.now().strftime("%Y-%m-%d")
@@ -32,10 +35,9 @@ def remove_duplicates(df: pd.DataFrame) -> pd.DataFrame:
     
     count = df.duplicated(subset=["city", "date"]).sum()
     
-    print(f"Nombre de doublons trouvés : {count}")
+    logger.info(f"Nombre de doublons trouvés : {count}")
     
     if count > 0:
-        print("Suppression des doublons...")
         return df.drop_duplicates(subset=["city", "date"], keep="last")
     
     return df
@@ -44,41 +46,38 @@ def remove_missing_values(df: pd.DataFrame) -> pd.DataFrame:
     
     count = df[["city", "date"]].isna().sum()
     
-    print(f"Nombre de valeurs manquantes trouvées : {count}")
+    logger.info(f"Nombre de valeurs manquantes trouvées : {count}")
     
     if count.any() > 0:
-        print("Suppression des valeurs manquantes...")
         df = df.dropna(subset=["city", "date"])
     
     return df
 
 def weather_quality_check(df: pd.DataFrame) -> None:
     
-    print("Vérification de la qualité des données météorologiques...")
-    
     invalid_precipitation = (df["precipitation_sum"] < 0).sum()
     
-    print(f"Nombre de précipitations invalides : {invalid_precipitation}")
+    logger.info(f"Nombre de précipitations invalides : {invalid_precipitation}")
     
     invalid_probability = ((df["precipitation_probability_max"] < 0) | (df["precipitation_probability_max"] > 100)).sum()
     
-    print(f"Nombre de probabilités invalides : {invalid_probability}")
+    logger.info(f"Nombre de probabilités invalides : {invalid_probability}")
     
     invalid_windspeed = (df["windspeed_10m_max"] < 0).sum()
     
-    print(f"Nombre de vitesses de vent invalides : {invalid_windspeed}")
+    logger.info(f"Nombre de vitesses de vent invalides : {invalid_windspeed}")
     
     invalid_windgusts = (df["windgusts_10m_max"] < 0).sum()
     
-    print(f"Nombre de rafales de vent invalides : {invalid_windgusts}")
+    logger.info(f"Nombre de rafales de vent invalides : {invalid_windgusts}")
     
     invalid_weathercode = (~df["weathercode"].isin(range(0, 100))).sum()
     
-    print(f"Nombre de codes météo invalides : {invalid_weathercode}")
+    logger.info(f"Nombre de codes météo invalides : {invalid_weathercode}")
     
     invalid_temperature = (df["temperature_2m_max"] < df["temperature_2m_min"]).sum()
     
-    print(f"Nombre de temperatures invalides : {invalid_temperature}")
+    logger.info(f"Nombre de temperatures invalides : {invalid_temperature}")
     
     valid_data = df[
         (
@@ -92,9 +91,7 @@ def weather_quality_check(df: pd.DataFrame) -> None:
         )
     ]
     
-    print(f"Nombre de données valides : {len(valid_data)}")
-    
-    print("Vérification terminée.")
+    logger.info(f"Nombre de données valides : {len(valid_data)}")
     
     return valid_data
 
@@ -108,11 +105,12 @@ def join_cities_weather(cities_df: pd.DataFrame, weather_df: pd.DataFrame) -> pd
 
 def validate_joined_data(df: pd.DataFrame) -> pd.DataFrame:
     missing_data = (df["lat"].isna() | df["lng"].isna()).sum()
-    print(f"Nombre de données manquantes : {missing_data}")
+    logger.info(f"Nombre de données manquantes : {missing_data}")
     
     if missing_data > 0:
-        print("Données manquantes détectées.")
+        logger.info("Données manquantes détectées.")
         df = df.dropna(subset=["lat", "lng"])
+        logger.info("Données manquantes supprimées.")
         
     return df
 
@@ -287,42 +285,73 @@ def add_delivery_impact(df: pd.DataFrame) -> pd.DataFrame:
 
 def save_to_csv(df: pd.DataFrame, file_path: str) -> None:
     df.to_csv(file_path, index=False)
-    print(f"Données sauvegardées dans : {file_path}")
 
 def silver_transformation_pipeline() -> None:
     
+    logger.info("Telechargement des données bronze...")
     bronze_df = load_bronze_data(BRONZE_FILE)
+    logger.info("Données bronze téléchargées.")
     
+    logger.info("Standardisation des noms de colonnes...")
     bronze_df = standardize_column_names(bronze_df)
+    logger.info("Noms de colonnes standardisés.")
     
+    logger.info("Transformation des types de données...")
     bronze_df = transform_data_types(bronze_df)
+    logger.info("Types de données transformés.")
     
+    logger.info("Suppression des doublons...")
     bronze_df = remove_duplicates(bronze_df)
+    logger.info("Doublons supprimés.")
     
+    logger.info("Suppression des valeurs manquantes...")
     bronze_df = remove_missing_values(bronze_df)
+    logger.info("Valeurs manquantes supprimées.")
     
+    logger.info("Vérification de la qualité des données météorologiques...")
     valid_weather_data = weather_quality_check(bronze_df)
+    logger.info("Vérification terminée.")
     
+    logger.info("Extraction des données des villes...")
     cities_df = extract_cities_from_csv()
+    logger.info("Données des villes extraites.")
     
+    logger.info("Transformation des types de données des villes...")
     cities_df = transform_cities_data_types(cities_df)
+    logger.info("Types de données des villes transformés.")
     
+    logger.info("Jointure des données des villes et des données météorologiques...")
     joined_df = join_cities_weather(cities_df, valid_weather_data)
+    logger.info("Jointure terminée.")
     
+    logger.info("Validation des données jointes...")
     final_df = validate_joined_data(joined_df)
+    logger.info("Validation terminée.")
     
+    logger.info("Réorganisation des colonnes...")
     final_df = reorder_columns(final_df)
+    logger.info("Colonnes réorganisées.")
     
+    logger.info("Catégorisation des données météorologiques...")
     final_df = categoriez_weather_data(final_df)
+    logger.info("Catégorisation terminée.")
     
+    logger.info("Calcul du score de risque global...")
     final_df = calculate_overall_risk(final_df)
+    logger.info("Calcul terminé.")
     
+    logger.info("Catégorisation du score de risque global...")
     final_df = categorize_weather_risk_score(final_df)
+    logger.info("Catégorisation terminée.")
     
+    logger.info("Vérification si les dates sont des week-ends...")
     final_df = check_is_weekend(final_df)
+    logger.info("Vérification terminée.")
     
+    logger.info("Ajout de l'impact sur la livraison...")
     final_df = add_delivery_impact(final_df)
+    logger.info("Ajout terminé.")
     
+    logger.info(f"Sauvegarde des données transformées dans : {SILVER_FILE}")
     save_to_csv(final_df, SILVER_FILE)
-    
-    print("Transformation des données terminée.")
+    logger.info("Sauvegarde terminée.")

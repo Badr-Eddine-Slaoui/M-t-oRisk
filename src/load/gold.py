@@ -4,6 +4,9 @@ from datetime import datetime
 from src.db.models import City, WeatherForecast, WeatherRisk
 from src.db.connection import engine
 from sqlalchemy.orm import Session
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 current_date = datetime.now().strftime("%Y-%m-%d")
@@ -19,6 +22,8 @@ def load_silver_data(file_path: str) -> pd.DataFrame:
 def prepare_cities_data(df: pd.DataFrame) -> pd.DataFrame:
     cities_df = df[["city", "lat", "lng"]].drop_duplicates(subset=["city"])
     cities_df = cities_df.rename(columns={"city": "name", "lat": "latitude", "lng": "longitude"})
+    logger.info(f"Nombre de villes uniques : {len(cities_df)}")
+    logger.info("Données des villes préparées.")
     return cities_df
     
 def insert_or_upsert_cities(cities_df: pd.DataFrame) -> None:
@@ -28,6 +33,7 @@ def insert_or_upsert_cities(cities_df: pd.DataFrame) -> None:
             if city:
                 city.latitude = row["latitude"]
                 city.longitude = row["longitude"]
+                logger.info(f"Updated city: {row['name']}")
             else:
                 new_city = City(
                     name=row["name"],
@@ -35,6 +41,7 @@ def insert_or_upsert_cities(cities_df: pd.DataFrame) -> None:
                     longitude=row["longitude"],
                 )
                 session.add(new_city)
+                logger.info(f"Inserted city: {row['name']}")
         session.commit()
         
 def get_cities_ids() -> dict:
@@ -51,8 +58,10 @@ def prepare_weather_forecasts_data(df: pd.DataFrame, cities_ids: dict) -> pd.Dat
         "windspeed_10m_max", "windgusts_10m_max", "weathercode"
     ]]
     
+    logger.info(f"Nombre de prévisions météo uniques : {len(weather_forecasts_df)}")
+    logger.info("Données des prévisions météo préparées.")
+    
     return weather_forecasts_df
-        
         
 def insert_or_upsert_weather_forecasts(weather_forecasts_df: pd.DataFrame) -> None:
     with Session(engine) as session:
@@ -66,6 +75,7 @@ def insert_or_upsert_weather_forecasts(weather_forecasts_df: pd.DataFrame) -> No
                 forecast.windspeed_10m_max = row["windspeed_10m_max"]
                 forecast.windgusts_10m_max = row["windgusts_10m_max"]
                 forecast.weathercode = row["weathercode"]
+                logger.info(f"Updated forecast: {row['city_id']} - {row['date']}")
             else:
                 new_forecast = WeatherForecast(
                     city_id=row["city_id"],
@@ -79,6 +89,7 @@ def insert_or_upsert_weather_forecasts(weather_forecasts_df: pd.DataFrame) -> No
                     weathercode=row["weathercode"],
                 )
                 session.add(new_forecast)
+                logger.info(f"Inserted forecast: {row['city_id']} - {row['date']}")
         session.commit()
 
 def prepare_weather_risks_data(df: pd.DataFrame, cities_ids: dict) -> pd.DataFrame:
@@ -89,6 +100,9 @@ def prepare_weather_risks_data(df: pd.DataFrame, cities_ids: dict) -> pd.DataFra
         "wind_category", "weathercode_category", "weather_risk_score",
         "weather_risk_category", "is_weekend", "delivery_impact"
     ]]
+    
+    logger.info(f"Nombre de risques météo uniques : {len(weather_risks_df)}")
+    logger.info("Données des risques météo préparées.")
     
     return weather_risks_df
 
@@ -105,6 +119,7 @@ def insert_or_upsert_weather_risks(weather_risks_df: pd.DataFrame) -> None:
                 risk.weather_risk_category = row["weather_risk_category"]
                 risk.is_weekend = row["is_weekend"]
                 risk.delivery_impact = row["delivery_impact"]
+                logger.info(f"Updated risk: {row['city_id']} - {row['date']}")
             else:
                 new_risk = WeatherRisk(
                     city_id=row["city_id"],
@@ -119,25 +134,29 @@ def insert_or_upsert_weather_risks(weather_risks_df: pd.DataFrame) -> None:
                     delivery_impact=row["delivery_impact"],
                 )
                 session.add(new_risk)
+                logger.info(f"Inserted risk: {row['city_id']} - {row['date']}")
         session.commit()
 
 def gold_load_pipeline() -> None:
-    print("Loading silver data...")
+    logger.info("Chargement des données gold en cours...")
     silver_df = load_silver_data(SILVER_FILE)
+    logger.info("Données gold chargées.")
     
-    print("Preparing and inserting/upserting cities data...")
+    logger.info("Préparation et insertion/mise à jour des données des villes...")
     cities_df = prepare_cities_data(silver_df)
     insert_or_upsert_cities(cities_df)
+    logger.info("Villes prêtes.")
     
-    print("Retrieving cities IDs...")
+    logger.info("Récupération des IDs des villes...")
     cities_ids = get_cities_ids()
+    logger.info("IDs des villes récupérés.")
     
-    print("Preparing and inserting/upserting weather forecasts data...")
+    logger.info("Préparation et insertion/mise à jour des données des prévisions météorologiques...")
     weather_forecasts_df = prepare_weather_forecasts_data(silver_df, cities_ids)
     insert_or_upsert_weather_forecasts(weather_forecasts_df)
+    logger.info("Prévisions météorologiques prêtes.")
     
-    print("Preparing and inserting/upserting weather risks data...")
+    logger.info("Préparation et insertion/mise à jour des données de risque météorologique...")
     weather_risks_df = prepare_weather_risks_data(silver_df, cities_ids)
     insert_or_upsert_weather_risks(weather_risks_df)
-    
-    print("Loading gold data completed.")
+    logger.info("Données de risque météorologique prêtes.")

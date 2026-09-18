@@ -3,11 +3,12 @@ import os
 from datetime import datetime
 from pathlib import Path
 from itertools import zip_longest
-
 import pandas as pd
 import requests
-
 from .cities import extract_cities_from_csv
+from src.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -50,10 +51,10 @@ def get_city_weather_data(
         data = response.json()
 
         if "daily" not in data:
-            print(f"Réponse invalide pour {city}")
+            logger.error(f"Réponse invalide pour {city}")
             return {}
 
-        print(
+        logger.info(
             f"Données météorologiques extraites pour "
             f"{city} (lat: {latitude}, lng: {longitude})"
         )
@@ -61,19 +62,19 @@ def get_city_weather_data(
         return data
 
     except requests.exceptions.HTTPError as e:
-        print(f"Erreur HTTP pour {city}: {e}")
+        logger.error(f"Erreur HTTP pour {city}: {e}")
 
     except requests.exceptions.ConnectionError as e:
-        print(f"Erreur de connexion pour {city}: {e}")
+        logger.error(f"Erreur de connexion pour {city}: {e}")
 
     except requests.exceptions.Timeout as e:
-        print(f"Timeout pour {city}: {e}")
+        logger.error(f"Timeout pour {city}: {e}")
 
     except requests.exceptions.RequestException as e:
-        print(f"Erreur de requête pour {city}: {e}")
+        logger.error(f"Erreur de requête pour {city}: {e}")
 
     except ValueError as e:
-        print(f"JSON invalide pour {city}: {e}")
+        logger.error(f"JSON invalide pour {city}: {e}")
 
     return {}
 
@@ -109,6 +110,12 @@ def add_weather_data_to_contents(
     )
 
     weathercode = daily_data.get("weathercode", [])
+    
+    if not time or not temperature_2m_max or not temperature_2m_min or not precipitation_sum or not precipitation_probability_max or not windspeed_10m_max or not windgusts_10m_max or not weathercode:
+        logger.error(f"Données météorologiques manquantes pour {city}")
+        return
+    
+    logger.info(f"Ajout des données météorologiques pour {city}...")
 
     for i, date in enumerate(zip_longest(time, temperature_2m_max, temperature_2m_min, precipitation_sum, precipitation_probability_max, windspeed_10m_max, windgusts_10m_max, weathercode, fillvalue=None)):
 
@@ -142,6 +149,8 @@ def add_weather_data_to_contents(
         contents["weathercode"].append(
             weathercode[i]
         )
+        
+    logger.info(f"Données météorologiques ajoutées pour {city}")
 
 
 def extract_weather_data(cities: pd.DataFrame) -> None:
@@ -169,8 +178,6 @@ def extract_weather_data(cities: pd.DataFrame) -> None:
         "weathercode": [],
     }
 
-    print("Extraction des données météorologiques en cours...")
-
     for _, row in cities.iterrows():
 
         city = row["city"]
@@ -197,9 +204,8 @@ def extract_weather_data(cities: pd.DataFrame) -> None:
         index=False,
     )
 
-    print(f"Données sauvegardées dans : {filename}")
+    logger.info(f"Données sauvegardées dans : {filename}")
     
 def bronze_extraction_pipeline() -> None:
     cities_df = extract_cities_from_csv()
     extract_weather_data(cities_df)
-    print("Extraction des données météorologiques terminée.")
